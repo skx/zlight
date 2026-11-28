@@ -1,0 +1,21 @@
+[Unit]
+Description=Zigbee MQTT Remote Handler
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/zlight
+Restart=always
+RestartSec=5
+
+# Run as an unprivileged user
+User=nobody
+Group=nogroup
+
+# Ensure clean shutdown
+KillSignal=SIGINT
+TimeoutStopSec=10
+
+[Install]
+WantedBy=multi-user.target

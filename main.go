@@ -2,6 +2,8 @@ package main
 
 import (
 	"encoding/json"
+	"flag"
+	"fmt"
 	"log"
 	"os"
 	"os/signal"
@@ -19,20 +21,60 @@ const (
 	groupName  = "lighting"
 )
 
+// Connect to MQTT, retrying a bunch of times if we see failure.
+func connectMQTT(config ziglib.Config) (*ziglib.Client, error) {
+	delay := 2 * time.Second
+	count := 1
+	max := 10
+	for count < max {
+		log.Printf("Connecting to MQTT broker attempt %d/%d...", count, max)
+
+		c, err := ziglib.Connect(config)
+		if err == nil {
+			return c, nil
+		}
+
+		log.Printf("MQTT connection failed: %v", err)
+		log.Printf("Retrying in %s...", delay)
+
+		time.Sleep(delay)
+
+		count++
+	}
+	return nil, fmt.Errorf("failed to connect to MQ after %d attempts", count)
+}
+
 func main() {
-	broker := os.Getenv("MQTT_BROKER")
-	if broker == "" {
-		broker = "tcp://cube.my.flat:1883"
+
+	// MQ Host
+	host := "cube.my.flat"
+	if os.Getenv("MQ_HOST") != "" {
+		host = os.Getenv("MQ_HOST")
 	}
 
-	client, err := ziglib.Connect(ziglib.Config{
-		Broker:         broker,
-		ConnectTimeout: 5 * time.Second,
-		RequestTimeout: 5 * time.Second,
+	// Define command-line flags.
+	mq_host := flag.String("mq-host", host, "The MQ host address")
+	mq_port := flag.Int("mq-port", 1883, "The MQ host port.")
+	mq_user := flag.String("mq-user", "", "The username to authenticate to the queue with")
+	mq_pass := flag.String("mq-pass", "", "The password to authenticate to the queue with")
+
+	flag.Parse()
+
+	// Where we connect
+	mqUri := fmt.Sprintf("tcp://%s:%d/", *mq_host, *mq_port)
+
+	// connect
+	client, err := connectMQTT(ziglib.Config{
+		Broker:   mqUri,
+		ClientID: "zigbee-webserver",
+		Username: *mq_user,
+		Password: *mq_pass,
 	})
+
 	if err != nil {
-		log.Fatalf("Connect to Zigbee2MQTT: %v", err)
+		log.Fatalf("MQTT connection failed: %v", err)
 	}
+
 	defer client.Close()
 
 	topic := client.Prefix() + "/" + switchName
